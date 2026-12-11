@@ -14,18 +14,17 @@
   .nav a { color:var(--muted); text-decoration:none; } .nav a.active { color:var(--text); border-bottom:2px solid var(--blue); }
   .right-header { display:flex; align-items:center; gap:12px; }
   .price-pill { background:var(--surface); padding:4px 10px; border-radius:6px; font-variant-numeric:tabular-nums; }
-  .main { display:grid; grid-template-columns:1fr 320px; height:calc(100vh - 48px - 180px); }
+  .main { display:grid; grid-template-columns:1fr 340px; height:calc(100vh - 48px - 200px); }
   .chart-area { position:relative; border-right:1px solid var(--border); padding:12px; }
   #chart { width:100%; height:100%; background:#0a0a0a; border-radius:8px; }
-  .sidebar { padding:12px; display:flex; flex-direction:column; gap:12px; }
+  .sidebar { padding:12px; display:flex; flex-direction:column; gap:10px; overflow:auto; }
   .panel { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:12px; }
   .panel h3 { font-size:12px; color:var(--muted); margin-bottom:8px; text-transform:uppercase; letter-spacing:0.5px; }
-  .long-btn, .short-btn { width:100%; padding:10px; border:none; border-radius:6px; font-weight:600; cursor:pointer; margin-bottom:8px; }
+  .long-btn, .short-btn { width:100%; padding:10px; border:none; border-radius:6px; font-weight:600; cursor:pointer; margin-bottom:6px; }
   .long-btn { background:var(--green); color:#000; } .short-btn { background:var(--red); color:#fff; }
-  .long-btn:hover, .short-btn:hover { opacity:0.9; }
-  .leverage { display:flex; justify-content:space-between; align-items:center; margin:8px 0; }
-  .leverage input { width:80px; background:#000; border:1px solid var(--border); color:var(--text); padding:4px; border-radius:4px; }
-  .bottom { height:180px; border-top:1px solid var(--border); display:grid; grid-template-columns:1fr 280px; }
+  .leverage { display:flex; justify-content:space-between; align-items:center; margin:6px 0; }
+  .leverage input, input[type="password"], input[type="text"] { width:100%; background:#000; border:1px solid var(--border); color:var(--text); padding:6px; border-radius:4px; font-size:12px; }
+  .bottom { height:200px; border-top:1px solid var(--border); display:grid; grid-template-columns:1fr 280px; }
   .positions { padding:12px; overflow:auto; }
   table { width:100%; border-collapse:collapse; font-size:12px; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #1a1a1a; }
@@ -36,7 +35,9 @@
   .status-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; }
   .on { background:var(--green); } .off { background:var(--muted); }
   .kill { background:var(--red); color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer; width:100%; margin-top:8px; }
-  .mode { background:var(--blue); color:#fff; border:none; padding:4px 8px; border-radius:4px; font-size:11px; }
+  .mode { background:var(--blue); color:#fff; border:none; padding:4px 10px; border-radius:4px; font-size:11px; cursor:pointer; }
+  .mode.live { background:var(--red); }
+  .warn { font-size:10px; color:#f59e0b; margin-top:4px; }
 </style>
 </head>
 <body>
@@ -48,7 +49,7 @@
   <div class="right-header">
     <span class="price-pill" id="solPrice">SOL …</span>
     <span class="price-pill" id="equity">Equity $1,000</span>
-    <button class="mode" id="modeBtn">PAPER</button>
+    <button class="mode" id="modeBtn" onclick="toggleMode()">PAPER</button>
   </div>
 </div>
 
@@ -59,15 +60,21 @@
   <div class="sidebar">
     <div class="panel">
       <h3>Order · SOL-USD · Hyperliquid</h3>
-      <div class="leverage">Leverage <input type="number" id="lev" value="15" min="1" max="20"></div>
+      <div class="leverage">Leverage <input type="number" id="lev" value="15" min="1" max="20" style="width:70px"></div>
       <button class="long-btn" onclick="manual('long')">LONG 15x</button>
       <button class="short-btn" onclick="manual('short')">SHORT 15x</button>
-      <div style="margin-top:8px;font-size:11px;color:var(--muted)">Size: 8% equity · Auto agents control entries</div>
+      <div style="margin-top:6px;font-size:11px;color:var(--muted)">Size: 8% equity · Hard 30% stop · Agents control entries</div>
+    </div>
+    <div class="panel">
+      <h3>Agent Wallet (Live only)</h3>
+      <input type="password" id="agentKey" placeholder="Paste Hyperliquid agent private key (0x…)" onchange="saveKey()">
+      <div class="warn">Stored only in your browser. Never sent anywhere. Agent wallets cannot withdraw.</div>
+      <div style="margin-top:6px;font-size:11px;color:var(--muted)" id="walletStatus">No key set</div>
     </div>
     <div class="panel">
       <h3>Agents</h3>
       <div class="agent"><span><span class="status-dot on"></span>Scout</span><span id="scout">watching</span></div>
-      <div class="agent"><span><span class="status-dot on"></span>Analyst (Grok)</span><span id="analyst">idle</span></div>
+      <div class="agent"><span><span class="status-dot on"></span>Analyst</span><span id="analyst">idle</span></div>
       <div class="agent"><span><span class="status-dot on"></span>Risk</span><span id="risk">armed</span></div>
       <div class="agent"><span><span class="status-dot on"></span>Executor</span><span id="exec">ready</span></div>
       <button class="kill" onclick="kill()">KILL SWITCH</button>
@@ -84,7 +91,7 @@
   </div>
   <div class="agents">
     <h3 style="margin-bottom:8px">Agent Log</h3>
-    <div id="log" style="height:120px;overflow:auto;font-size:11px;color:var(--muted);line-height:1.4;"></div>
+    <div id="log" style="height:140px;overflow:auto;font-size:11px;color:var(--muted);line-height:1.4;"></div>
   </div>
 </div>
 
@@ -96,6 +103,7 @@ let position = null;
 let equity = 1000;
 let mode = 'PAPER';
 let running = true;
+let agentKey = localStorage.getItem('hlAgentKey') || '';
 
 function resize() { canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight - 24; }
 window.onresize = resize; resize();
@@ -112,7 +120,6 @@ function drawChart() {
     i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
   });
   ctx.stroke();
-  // last price line
   ctx.strokeStyle = '#3b82f6'; ctx.setLineDash([4,4]);
   const lastY = canvas.height - ((prices.at(-1) - min) / range) * (canvas.height - 40) - 20;
   ctx.beginPath(); ctx.moveTo(0,lastY); ctx.lineTo(canvas.width,lastY); ctx.stroke();
@@ -124,7 +131,34 @@ function drawChart() {
 function log(msg) {
   const el = document.getElementById('log');
   el.innerHTML = `<div>${new Date().toLocaleTimeString()} · ${msg}</div>` + el.innerHTML;
-  if (el.children.length > 40) el.removeChild(el.lastChild);
+  if (el.children.length > 50) el.removeChild(el.lastChild);
+}
+
+function saveKey() {
+  agentKey = document.getElementById('agentKey').value.trim();
+  if (agentKey.startsWith('0x') && agentKey.length > 40) {
+    localStorage.setItem('hlAgentKey', agentKey);
+    document.getElementById('walletStatus').textContent = 'Agent key saved locally';
+    log('Agent wallet key stored in browser');
+  } else {
+    document.getElementById('walletStatus').textContent = 'Invalid key format';
+  }
+}
+
+function toggleMode() {
+  if (mode === 'PAPER') {
+    if (!agentKey) { alert('Paste your Hyperliquid agent private key first'); return; }
+    if (!confirm('Switch to LIVE? Real orders will be attempted. You can lose money.')) return;
+    mode = 'LIVE';
+    document.getElementById('modeBtn').textContent = 'LIVE';
+    document.getElementById('modeBtn').classList.add('live');
+    log('MODE → LIVE (agent wallet active)');
+  } else {
+    mode = 'PAPER';
+    document.getElementById('modeBtn').textContent = 'PAPER';
+    document.getElementById('modeBtn').classList.remove('live');
+    log('MODE → PAPER');
+  }
 }
 
 async function tick() {
@@ -143,9 +177,8 @@ async function tick() {
     document.getElementById('equity').textContent = `Equity $${equity.toFixed(0)}`;
     drawChart();
 
-    // Agent loop
     document.getElementById('scout').textContent = 'feed ok';
-    if (!position && Math.random() > 0.92) { // simple auto signal
+    if (!position && Math.random() > 0.93) {
       const side = Math.random() > 0.5 ? 'long' : 'short';
       document.getElementById('analyst').textContent = `signal ${side}`;
       openPosition(side, sol);
@@ -154,14 +187,20 @@ async function tick() {
   } catch(e) { log('feed error'); }
 }
 
-function openPosition(side, price) {
+async function openPosition(side, price) {
   if (position || !running) return;
   const lev = parseInt(document.getElementById('lev').value) || 15;
   const notional = equity * 0.08 * lev;
   const size = notional / price;
+
+  if (mode === 'LIVE' && agentKey) {
+    log(`LIVE attempt → ${side.toUpperCase()} 15x (signing not yet implemented in browser — use Python SDK for full live)`);
+    document.getElementById('exec').textContent = 'live stub';
+  }
+
   position = { side, size, entry:price, lev, liq: side==='long' ? price*(1-0.9/lev) : price*(1+0.9/lev) };
   document.getElementById('exec').textContent = `opened ${side}`;
-  log(`Executor → ${side.toUpperCase()} 15x size ${size.toFixed(2)} SOL @ $${price.toFixed(2)}`);
+  log(`Executor → ${side.toUpperCase()} ${lev}x size ${size.toFixed(2)} SOL @ $${price.toFixed(2)} [${mode}]`);
   renderPos();
 }
 
@@ -169,7 +208,6 @@ function updatePosition(mark) {
   const p = position;
   const pnl = p.side==='long' ? (mark - p.entry)*p.size : (p.entry - mark)*p.size;
   const pnlPct = (pnl / (p.entry * p.size / p.lev)) * 100;
-  // hard risk: 30% stop on margin, 60% trail sim
   if (pnlPct < -30 || (p.side==='long' && mark < p.liq) || (p.side==='short' && mark > p.liq)) {
     equity += pnl;
     log(`Risk → closed ${p.side} PnL $${pnl.toFixed(2)} (${pnlPct.toFixed(1)}%)`);
@@ -177,8 +215,8 @@ function updatePosition(mark) {
     document.getElementById('risk').textContent = 'stopped';
     setTimeout(()=>document.getElementById('risk').textContent='armed', 2000);
   } else if (pnlPct > 65) {
-    equity += pnl * 0.33; // partial
-    log(`TP1 → took 1/3 +$${ (pnl*0.33).toFixed(2)}`);
+    equity += pnl * 0.33;
+    log(`TP1 → took 1/3 +$${(pnl*0.33).toFixed(2)}`);
   }
   renderPos(mark, pnl);
 }
@@ -208,8 +246,13 @@ function kill() {
   renderPos();
 }
 
+if (agentKey) {
+  document.getElementById('agentKey').value = agentKey;
+  document.getElementById('walletStatus').textContent = 'Agent key loaded from browser';
+}
+
 setInterval(tick, 4000);
-log('Agents online · paper mode · 15x SOL perpetual · Hyperliquid feed');
+log('Agents online · PAPER mode · 15x SOL · Hyperliquid feed');
 renderPos();
 </script>
 </body>
